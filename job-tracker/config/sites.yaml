@@ -1,0 +1,112 @@
+# List of sites to scrape.
+#
+# type: "static"  -> Requests + BeautifulSoup (fast, works for server-rendered HTML)
+# type: "dynamic" -> Playwright (slower, needed for JS-rendered content or bot-checks)
+# type: "rss"     -> feedparser (best case — no HTML scraping needed at all)
+#
+# For static/dynamic sites, selectors are CSS selectors relative to job_container.
+
+- name: "charityjob"
+  url: "https://www.charityjob.co.uk/project-officer-jobs-in-london"
+  type: "static"
+  enabled: true
+  selectors:
+    # Each job result is inside a heading link like:
+    # <h2><a href="...">Job Title</a></h2> followed by org/location text
+    job_container: "h2 a[href*='/jobs/']"
+    title: null          # the container itself is the title link
+    link: null            # href comes from the container
+    location: null        # not reliably separable via static selectors; captured in raw text
+  notes: >
+    Server-rendered, no JS needed. Selector targets job title links directly
+    since CharityJob's DOM doesn't cleanly separate title/org/location into
+    distinct classes on this listing page. The scraper extracts surrounding
+    text for org + location. Verify selectors periodically — CharityJob does
+    redesign occasionally.
+
+- name: "w4mpjobs"
+  url: "https://www.w4mpjobs.org/RSS.aspx"
+  type: "rss"
+  enabled: true
+  fetch_details: true
+  detail_fetch_limit: 50
+  notes: >
+    w4mpjobs publishes an official RSS feed. Location and organisation come
+    directly from the feed's <category> and <author> fields. Salary is
+    rarely present in the feed itself, so fetch_details is enabled: for the
+    most recent 50 listings each run (feed is newest-first), the scraper
+    follows the job's link to JobDetails.aspx and pulls an accurate salary
+    from the structured fields there. This adds ~0.5s delay per job
+    (~25s total for 50 jobs) to be polite to the source site — bounded to
+    50 rather than all ~150+ listings since most of those are already in
+    the database from previous runs and don't need re-fetching. Increase
+    detail_fetch_limit if you want deeper backfill on a one-off run.
+
+- name: "civil-service-jobs"
+  url: "https://www.civilservicejobs.service.gov.uk/csr/jobs.cgi?jcode=&location=London"
+  type: "dynamic"
+  enabled: false
+  selectors:
+    job_container: "TODO"
+    title: "TODO"
+    link: "TODO"
+    location: "TODO"
+  notes: >
+    BLOCKED IN TESTING. Site shows a "Quick check needed" bot-verification
+    page requiring JS and a checkbox click before content loads. Disabled by
+    default. To attempt: set enabled true, run with Playwright locally, and
+    add logic in dynamic_scraper.py to detect + click the verification
+    checkbox before scraping. May still fail if it's a Cloudflare-style
+    challenge that fingerprints headless browsers. Consider checking if
+    Civil Service Jobs offers an official feed/API before investing more
+    time here.
+
+- name: "guardian-jobs"
+  url: "https://jobs.theguardian.com/jobs/policy/london-greater-/"
+  type: "dynamic"
+  enabled: false
+  selectors:
+    job_container: "TODO"
+    title: "TODO"
+    link: "TODO"
+    location: "TODO"
+  notes: >
+    BLOCKED IN TESTING — automated fetch was rejected outright. Disabled by
+    default. Needs local Playwright testing to see if a real browser
+    fingerprint gets through. Check Guardian Jobs' robots.txt and terms
+    before investing further effort; some job boards explicitly prohibit
+    scraping and this may be one of them.
+
+# Add remaining ~26 sites here following the same pattern once you have
+# their URLs. Send me the URLs and I'll inspect each one and fill in
+# working selectors, same as above.
+
+# --- Tier 1: API-based sources (structured JSON, no scraping needed) ---
+
+- name: "adzuna"
+  type: "adzuna"
+  enabled: true
+  what: "graduate"
+  where: "uk"
+  results_per_page: 50
+  max_pages: 3
+  notes: >
+    Requires ADZUNA_APP_ID and ADZUNA_APP_KEY environment variables
+    (register free at https://developer.adzuna.com/signup). Keyword-based
+    targeting since Adzuna has no dedicated graduate filter — "what:
+    graduate" catches most relevant listings but may need refinement
+    (e.g. excluding senior roles that mention "graduate scheme" as a
+    past qualification rather than the role itself).
+
+- name: "reed"
+  type: "reed"
+  enabled: true
+  keywords: ""
+  locationName: ""
+  graduate_only: true
+  results_to_take: 100
+  notes: >
+    Requires REED_API_KEY environment variable (register free at
+    https://www.reed.co.uk/developers/jobseeker). Uses Reed's built-in
+    graduate=true filter — genuinely graduate-targeted, not keyword-based
+    guessing. Best Tier 1 source for this use case.
